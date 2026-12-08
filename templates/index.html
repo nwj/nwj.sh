@@ -36,8 +36,8 @@
         <p class="subtitle">Books I have read that I love</p>
       </hgroup>
       <div class="books-grid">
-        {%- set books = load_data(path="data/books.json") | sort(attribute="date_read") | reverse | slice(end=6) -%}
-        {% for book in books %}
+        {%- set books = load_data(path="data/books.json") | sort(attribute="date_read") | reverse -%}
+        {% for book in books[:6] %}
           <a href="/library#{{ book.id }}">
             <div class="book">
               <picture class="cover">
@@ -86,8 +86,8 @@
         <p class="subtitle">Random facts of interest or amusement</p>
       </hgroup>
       <ul>
-        {%- set miscellany = load_data(path="data/miscellany.json") | sort(attribute="date") | reverse | slice(end=12) -%}
-        {% for fact in miscellany %}
+        {%- set miscellany = load_data(path="data/miscellany.json") | sort(attribute="date") | reverse -%}
+        {% for fact in miscellany[:12] %}
           <li>
             <a href="/miscellany#{{ fact.id }}" class="fact">
               <svg

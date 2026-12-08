@@ -1,0 +1,8 @@
+{% component sidenote(n) -%}
+<label for="sidenote-{{ n }}" class="note-label"><sup>{{ n }}</sup></label>
+<input id="sidenote-{{ n }}" class="note-toggle" type="checkbox" />
+<span class="sidenote">
+  <sup>{{ n }}</sup>
+  {{ body | markdown(inline=true) | safe }}
+</span>
+{% endcomponent sidenote %}
