@@ -8,7 +8,7 @@ compile_sass = false
 build_search_index = false
 
 # When set to "true", a feed is automatically generated.
-generate_feeds = true
+generate_feeds = false
 
 # The default author for pages
 author = "Nick Willett-Jeffries"
