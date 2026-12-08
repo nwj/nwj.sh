@@ -498,32 +498,14 @@ article {
     display: flex;
     flex-direction: column;
     margin: var(--space-s) 0 var(--space-s) var(--space-xl);
-
-    footer {
-      align-self: flex-end;
-      font-family: var(--font-serif);
-      font-size: var(--font-size-xs);
-    }
-
-    &.epigraph {
-      margin-top: var(--space-l);
-      margin-bottom: var(--space-l);
-      font-style: italic;
-
-      footer {
-        font-style: normal;
-      }
-    }
   }
 
   .sidenote,
-  .margin-note,
   aside {
     font-size: var(--font-size-xs);
   }
 
-  .sidenote,
-  .margin-note {
+  .sidenote {
     display: none;
     margin: var(--space-xs);
 
@@ -536,8 +518,7 @@ article {
     display: none;
   }
 
-  .note-toggle:checked + .sidenote,
-  .note-toggle:checked + .margin-note {
+  .note-toggle:checked + .sidenote {
     display: block;
   }
 
@@ -548,8 +529,7 @@ article {
 
 @media (min-width: 735px) {
   article {
-    .sidenote,
-    .margin-note {
+    .sidenote {
       position: absolute;
       display: block;
       right: 0;
