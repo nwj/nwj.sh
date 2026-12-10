@@ -1,0 +1,119 @@
+# Builds the site on every push, and deploys pushes to main to personal-vps
+# (see the nwj/infra repo) over Tailscale.
+version: 2.1
+
+executors:
+  debian:
+    docker:
+      - image: debian:trixie-slim
+    resource_class: small
+    environment:
+      DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  build:
+    executor: debian
+    environment:
+      ZOLA_VERSION: 0.23.6
+      # From the release's asset digests on GitHub.
+      ZOLA_SHA256: 8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4
+    steps:
+      - run:
+          name: Install packages
+          command: |
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl git openssh-client
+      - checkout
+      - run:
+          name: Install Zola
+          command: |
+            cd /tmp
+            curl -fsSLo zola.tar.gz "https://github.com/getzola/zola/releases/download/v${ZOLA_VERSION}/zola-v${ZOLA_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+            echo "${ZOLA_SHA256}  zola.tar.gz" | sha256sum -c -
+            tar xzf zola.tar.gz -C /usr/local/bin zola
+      - run: zola build
+      - persist_to_workspace:
+          root: .
+          paths: [public]
+
+  deploy:
+    executor: debian
+    environment:
+      TAILSCALE_VERSION: 1.106.4
+      # From pkgs.tailscale.com (the .sha256 next to the tarball).
+      TAILSCALE_SHA256: b2ed0c7b6109669d690ceef57e9112a0fc24f45c5cafacdc2ae999a91d1050f1
+    steps:
+      - run:
+          name: Install packages
+          command: |
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl openssh-client rsync
+      - attach_workspace:
+          at: .
+      - run:
+          name: Install Tailscale
+          command: |
+            cd /tmp
+            curl -fsSLo tailscale.tgz "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_amd64.tgz"
+            echo "${TAILSCALE_SHA256}  tailscale.tgz" | sha256sum -c -
+            tar xzf tailscale.tgz --strip-components=1 -C /usr/local/bin \
+              "tailscale_${TAILSCALE_VERSION}_amd64/tailscale" \
+              "tailscale_${TAILSCALE_VERSION}_amd64/tailscaled"
+      # Userspace networking needs no TUN device; SSH reaches the tailnet
+      # through `tailscale nc` instead.
+      - run:
+          name: Start Tailscale
+          background: true
+          command: |
+            tailscaled --tun=userspace-networking --state=mem: --socket=/tmp/tailscaled.sock
+      # TS_OAUTH_SECRET is from the tailscale context: an OAuth client that can
+      # only create tag:ci auth keys. The device is removed once it's offline.
+      - run:
+          name: Join the tailnet
+          command: |
+            timeout 30 sh -c 'until [ -S /tmp/tailscaled.sock ]; do sleep 1; done'
+            tailscale --socket=/tmp/tailscaled.sock up \
+              --auth-key="${TS_OAUTH_SECRET}?ephemeral=true&preauthorized=true" \
+              --advertise-tags=tag:ci \
+              --hostname="ci-nwj-sh-${CIRCLE_BUILD_NUM}"
+      # The deploy key, from the project's SSH keys. On the server it can only
+      # upload into /srv/www/nwj.sh.
+      - add_ssh_keys:
+          fingerprints:
+            - "SHA256:YJsnq8EP81o5be3Zj/2l5iePyb19ooHRnfk9gyloopg"
+      # Tailscale already authenticates the server, so SSH accepts whatever host
+      # key it presents, and a rebuilt server needs no change here.
+      # (`\<<` is CircleCI's escape for a heredoc's `<<`.)
+      - run:
+          name: Configure SSH
+          command: |
+            cat >> ~/.ssh/config \<<'EOF'
+            Host personal-vps
+              User deploy-nwj-sh
+              ProxyCommand tailscale --socket=/tmp/tailscaled.sock nc %h %p
+              StrictHostKeyChecking accept-new
+            EOF
+      # --checksum: only changed files are sent (the build gives every file a
+      # new mtime). --delay-updates and --delete-after: changes land together
+      # at the end, so visitors rarely see a half-updated site.
+      - run:
+          name: Upload the site
+          command: |
+            rsync --recursive --perms --checksum --chmod=D755,F644 \
+              --delete-after --delay-updates \
+              public/ personal-vps:
+      - run:
+          name: Leave the tailnet
+          when: always
+          command: tailscale --socket=/tmp/tailscaled.sock logout || true
+
+workflows:
+  build-and-deploy:
+    jobs:
+      - build
+      - deploy:
+          requires: [build]
+          context: tailscale
+          filters:
+            branches:
+              only: main
